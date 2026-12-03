@@ -107,6 +107,15 @@ h2 small{font-size:18px;font-weight:500;color:var(--muted);margin-left:12px;lett
 #hud .dots i.on{background:var(--orange)}
 #hud b{color:var(--navy);font-variant-numeric:tabular-nums}
 #hud .keys kbd{background:#eef3f9;border:1px solid #d5e0ec;border-radius:4px;padding:1px 6px;font-family:inherit;font-size:13px;margin-left:4px}
+#hud .right{display:flex;align-items:center;gap:10px;white-space:nowrap}
+#hud .btn{font:inherit;font-size:13px;font-weight:700;line-height:1.2;text-decoration:none;
+  color:#fff;background:var(--navy);border:1px solid var(--navy);border-radius:7px;
+  padding:6px 13px;cursor:pointer;white-space:nowrap}
+#hud .btn:hover{background:var(--blue);border-color:var(--blue)}
+#hud .btn.alt{background:#fff;color:var(--navy);border-color:#bdd0e5}
+#hud .btn.alt:hover{background:var(--soft)}
+#hud .btn:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+html:fullscreen #stage,html:-webkit-full-screen #stage{border-radius:0;box-shadow:none}
 /* 目录 */
 #overview{position:absolute;inset:0;background:rgba(9,28,48,.96);z-index:40;display:none;padding:34px 40px;color:#fff;overflow:auto}
 #overview.on{display:block}
@@ -128,7 +137,12 @@ h2 small{font-size:18px;font-weight:500;color:var(--muted);margin-left:12px;lett
   <div id="deck"></div>
   <div id="hud">
     <div class="left"><span id="hsec"></span><span class="dots" id="hdots"></span></div>
-    <div><b id="hpage"></b> &nbsp;·&nbsp; <span id="hstep"></span> &nbsp; <span class="keys">点击 / <kbd>→</kbd> 下一步 <kbd>←</kbd> 上一步 <kbd>O</kbd> 目录 <kbd>F</kbd> 全屏</span></div>
+    <div class="right">
+      <b id="hpage"></b> &nbsp;·&nbsp; <span id="hstep"></span>
+      <span class="keys">点击 / <kbd>→</kbd> 下一步 <kbd>←</kbd> 上一步 <kbd>O</kbd> 目录</span>
+      <button id="btnFull" class="btn" type="button" title="全屏放映（快捷键 F）；若预览窗禁止全屏，请用「新窗口」">全屏</button>
+      <a id="btnOpen" class="btn alt" href="#" target="_blank" rel="noopener" title="在新标签页打开当前页；若被拦截可右键复制链接">新窗口</a>
+    </div>
   </div>
   <div id="overview"><h3>目录 · 点击跳转</h3><div class="tip">共 31 页；每页内容按讲解逻辑分步出现。按 O 或 Esc 关闭。</div><div id="ovgrid"></div></div>
   <div id="toast"></div>
@@ -1085,6 +1099,7 @@ function render() {
   for (let k = 0; k < ms; k++) { const d = document.createElement('i'); if (k < step) d.className = 'on'; dots.appendChild(d); }
   [...document.querySelectorAll('#ovgrid div')].forEach((d, i) => d.classList.toggle('cur', i === cur));
   try { history.replaceState(null, '', '#p=' + (cur + 1) + '&s=' + step); } catch (e) {}
+  const bo = document.getElementById('btnOpen'); if (bo) bo.href = location.href;
 }
 function next() {
   if (step < maxStep(cur)) step++;
@@ -1110,10 +1125,33 @@ document.getElementById('ovgrid').addEventListener('click', e => {
   jump(+d.dataset.i); ov.classList.remove('on'); e.stopPropagation();
 });
 function toggleOverview() { ov.classList.toggle('on'); }
-function toggleFull() {
-  if (!document.fullscreenElement) document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
-  else document.exitFullscreen && document.exitFullscreen();
+function isFull() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
 }
+function updateFullBtn() {
+  const b = document.getElementById('btnFull');
+  if (b) b.textContent = isFull() ? '退出全屏' : '全屏';
+}
+function toggleFull() {
+  const doc = document, el = doc.documentElement;
+  const fail = () => toast('此窗口不允许网页全屏：点「新窗口」打开后按 F 或 F11');
+  if (isFull()) {
+    const exit = doc.exitFullscreen || doc.webkitExitFullscreen || doc.msExitFullscreen;
+    if (exit) { try { const p = exit.call(doc); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+    return;
+  }
+  const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+  if (!req) { fail(); return; }
+  try {
+    const p = req.call(el);
+    if (p && p.catch) p.catch(fail);
+  } catch (e) { fail(); }
+}
+['fullscreenchange', 'webkitfullscreenchange', 'MSFullscreenChange'].forEach(t =>
+  document.addEventListener(t, () => { updateFullBtn(); fit(); setTimeout(fit, 150); }));
+document.getElementById('btnFull').addEventListener('click', e => { e.stopPropagation(); toggleFull(); });
+document.getElementById('btnOpen').addEventListener('click', e => { e.stopPropagation(); });
+updateFullBtn();
 function toggleAuto() {
   if (autoTimer) { clearInterval(autoTimer); autoTimer = null; toast('自动播放已停止'); }
   else { autoTimer = setInterval(next, 3500); toast('自动播放：每 3.5 秒前进一步'); }
@@ -1132,6 +1170,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'End') { jump(slides.length - 1); }
 });
 document.getElementById('stage').addEventListener('click', e => {
+  try { window.focus(); } catch (err) {}
   if (ov.classList.contains('on')) return;
   if (e.target.closest('#ovgrid') || e.target.closest('#hud')) return;
   next();
